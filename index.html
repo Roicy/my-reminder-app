@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>桌面日程小组件</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        /* --- 全局样式 --- */
+        html, body { 
+            height: 100%; margin: 0; padding: 0; overflow: hidden; 
+            background: transparent; 
+            font-family: 'Segoe UI', sans-serif;
+            user-select: none; /* 禁止选中文本，像个APP */
+        }
+
+        /* --- 主容器 --- */
+        #widget-container {
+            width: 100%; height: 100%;
+            box-sizing: border-box;
+            background-color: rgba(255, 255, 255, 0.85); 
+            border-radius: 12px;
+            display: flex; flex-direction: column;
+            position: relative;
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.4);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            background-size: cover; background-position: center;
+        }
+
+        /* --- 顶部拖拽区 --- */
+        .drag-header {
+            height: 32px; width: 100%;
+            -webkit-app-region: drag;
+            display: flex; justify-content: flex-end; align-items: center;
+            padding: 0 10px; box-sizing: border-box;
+            background: rgba(255,255,255,0.3);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            border-top-left-radius: 12px; border-top-right-radius: 12px;
+        }
+
+        .header-btn {
+            -webkit-app-region: no-drag;
+            width: 14px; height: 14px; border-radius: 50%;
+            border: none; margin-left: 8px; cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        .btn-close { background: #ff5f57; }
+        .btn-bg { background: #f1c40f; }
+
+        /* --- 内容列表区 --- */
+        .content { 
+            padding: 10px; overflow-y: auto; flex-grow: 1; 
+        }
+        /* 隐藏滚动条但保留功能 */
+        .content::-webkit-scrollbar { width: 4px; }
+        .content::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 2px; }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+        
+        li { 
+            background: rgba(255,255,255,0.7); 
+            margin-bottom: 8px; padding: 10px; 
+            border-radius: 8px; 
+            display: flex; align-items: center;
+            transition: all 0.2s;
+            position: relative;
+        }
+        li:hover { background: rgba(255,255,255,0.95); transform: translateY(-1px); }
+
+        /* 优先级圆圈 */
+        .priority-dot {
+            width: 12px; height: 12px; border-radius: 50%;
+            margin-right: 10px; flex-shrink: 0;
+            box-shadow: 0 0 3px rgba(0,0,0,0.2);
+        }
+
+        /* 任务信息布局 */
+        .task-info { flex-grow: 1; display: flex; flex-direction: column; }
+        .task-title { font-size: 14px; font-weight: 600; color: #333; margin-bottom: 2px; }
+        .task-meta { font-size: 11px; color: #666; display: flex; gap: 8px; }
+        .countdown { color: #e74c3c; font-weight: bold; }
+
+        /* 删除按钮 */
+        .del-btn {
+            background: transparent; border: none; color: #aaa; cursor: pointer; padding: 5px;
+        }
+        .del-btn:hover { color: #ff5f57; }
+
+        /* --- 底部工具栏 --- */
+        .toolbar {
+            padding: 10px; background: rgba(255,255,255,0.5);
+            border-top: 1px solid rgba(0,0,0,0.05);
+            display: flex; flex-direction: column; gap: 8px;
+            border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;
+        }
+        .input-row { display: flex; gap: 5px; }
+        
+        input, select {
+            border: 1px solid rgba(0,0,0,0.1); padding: 6px; border-radius: 6px;
+            font-size: 12px; outline: none; background: rgba(255,255,255,0.9);
+        }
+        input:focus, select:focus { background: #fff; border-color: #3498db; }
+        
+        #taskDesc { flex: 1; }
+        #taskTime { width: 110px; }
+        
+        /* 优先级下拉框美化 */
+        #prioritySelect { width: 80px; }
+
+        .add-btn {
+            background: #3498db; color: white; border: none; 
+            border-radius: 6px; cursor: pointer; padding: 0 12px; font-weight: bold;
+        }
+        .add-btn:hover { background: #2980b9; }
+
+    </style>
+</head>
+<body>
+
+    <div id="widget-container">
+        <div class="drag-header">
+            <span style="flex-grow:1; font-size:12px; color:#666; font-weight:bold;">📌 DDL Pusher</span>
+            <button class="header-btn btn-bg" onclick="document.getElementById('bgInput').click()" title="换背景"></button>
+            <button class="header-btn btn-close" onclick="closeApp()" title="关闭"></button>
+        </div>
+
+        <div class="content">
+            <ul id="taskList">
+                </ul>
+        </div>
+
+        <div class="toolbar">
+            <div class="input-row">
+                <input type="text" id="taskDesc" placeholder="要做什么？">
+            </div>
+            <div class="input-row">
+                <input type="datetime-local" id="taskTime">
+                <select id="prioritySelect">
+                    <option value="3">🔴 重要紧急</option>
+                    <option value="2">🟠 重要不急</option>
+                    <option value="1">🟡 紧急不重</option>
+                    <option value="0">🟢 都不急</option>
+                </select>
+                <button class="add-btn" onclick="addTask()">添加</button>
+            </div>
+        </div>
+        
+        <input type="file" id="bgInput" style="display:none" accept="image/*" onchange="changeBackground(this)">
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        // 颜色配置映射
+        const PRIORITY_COLORS = {
+            '3': '#ff4757', // 红色
+            '2': '#ffa502', // 橙色
+            '1': '#eccc68', // 黄色
+            '0': '#2ed573'  // 绿色
+        };
+
+        let tasks = [];
+
+        // --- 1. 初始化：加载数据 ---
+        window.onload = function() {
+            loadData(); // 从本地存储读取数据
+            renderList();
+            
+            // 恢复背景
+            const savedBg = localStorage.getItem('app_bg');
+            if(savedBg) {
+                document.getElementById('widget-container').style.backgroundImage = `url(${savedBg})`;
+            }
+
+            // 启动定时器，每秒刷新倒计时
+            setInterval(() => {
+                checkNotifications(); // 检查弹窗
+                renderList();         // 刷新倒计时文字
+            }, 1000);
+        };
+
+        // --- 2. 核心功能：添加任务 ---
+        function addTask() {
+            const desc = document.getElementById('taskDesc').value;
+            const timeStr = document.getElementById('taskTime').value;
+            const priority = document.getElementById('prioritySelect').value;
+
+            if (!desc || !timeStr) {
+                // 简单的晃动提醒效果（可选）
+                return;
+            }
+
+            const newTask = {
+                id: Date.now(),
+                desc: desc,
+                time: new Date(timeStr).getTime(), // 存时间戳
+                priority: priority,
+                notified: false
+            };
+
+            tasks.push(newTask);
+            saveData(); // 保存！
+            renderList();
+            
+            // 清空输入框
+            document.getElementById('taskDesc').value = '';
+        }
+
+        // --- 3. 核心功能：渲染列表 ---
+        function renderList() {
+            const listEl = document.getElementById('taskList');
+            listEl.innerHTML = '';
+
+            // 排序逻辑：先按优先级(高到低)，再按时间(近到远)
+            tasks.sort((a, b) => {
+                if (b.priority !== a.priority) return b.priority - a.priority;
+                return a.time - b.time;
+            });
+
+            const now = new Date().getTime();
+
+            tasks.forEach(task => {
+                const li = document.createElement('li');
+                
+                // 计算倒计时
+                const diff = task.time - now;
+                let timeText = '';
+                if (diff < 0) {
+                    timeText = '已过期';
+                } else {
+                    // 计算 天、时、分
+                    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                    // 动态显示：如果大于0天显示天，否则只显示时分
+                    timeText = days > 0 ? `${days}天 ${hours}时` : `${hours}小时 ${minutes}分`;
+                }
+
+                // 格式化 DDL 时间 (例如: 12-15 14:00)
+                const ddlDate = new Date(task.time);
+                const ddlStr = `${ddlDate.getMonth()+1}-${ddlDate.getDate()} ${ddlDate.getHours()}:${String(ddlDate.getMinutes()).padStart(2,'0')}`;
+
+                li.innerHTML = `
+                    <div class="priority-dot" style="background-color: ${PRIORITY_COLORS[task.priority]}"></div>
+                    <div class="task-info">
+                        <div class="task-title">${task.desc}</div>
+                        <div class="task-meta">
+                            <span>📅 ${ddlStr}</span>
+                            <span class="countdown">⏳ ${timeText}</span>
+                        </div>
+                    </div>
+                    <button class="del-btn" onclick="deleteTask(${task.id})">✖</button>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+        // --- 4. 辅助功能 ---
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveData();
+            renderList();
+        }
+
+        // function checkNotifications() {
+        //     const now = new Date().getTime();
+        //     tasks.forEach(task => {
+        //         // 如果时间到了 且 没提醒过 且 没过期太久(1分钟内)
+        //         if (now >= task.time && !task.notified && (now - task.time < 60000)) {
+        //             new Notification('⏰ 时间到了!', { body: task.desc });
+        //             task.notified = true;
+        //             saveData(); // 更新 notified 状态
+        //         }
+        //     });
+        // }
+        function checkNotifications() {
+            const now = new Date().getTime();
+            tasks.forEach(task => {
+                // 如果时间到了 且 没提醒过
+                if (now >= task.time && !task.notified && (now - task.time < 60000)) {
+                    
+                    // 1. 桌面弹窗
+                    new Notification('⏰ 时间到了!', { body: task.desc });
+                    
+                    // 2. 播放提示音 (可选)
+                    // new Audio('alarm.mp3').play();
+
+                    // --- 3. 新增：发送邮件提醒 ---
+                    // 只有红色(3)或橙色(2)的重要任务才发邮件，避免被轰炸
+                    if (task.priority >= 2) {
+                        ipcRenderer.send('send-email-alert', task.desc);
+                        console.log('已请求发送邮件...');
+                    }
+                    // ---------------------------
+
+                    task.notified = true;
+                    saveData(); 
+                }
+            });
+        }
+
+        // --- 5. 数据持久化 (LocalStorage) ---
+        function saveData() {
+            // 把数组转成字符串存入浏览器本地缓存
+            localStorage.setItem('my_tasks', JSON.stringify(tasks));
+        }
+
+        function loadData() {
+            const str = localStorage.getItem('my_tasks');
+            if (str) {
+                tasks = JSON.parse(str);
+            }
+        }
+
+        // --- 6. 系统功能 ---
+        function closeApp() { ipcRenderer.send('close-app'); }
+        
+        function changeBackground(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const url = e.target.result;
+                    document.getElementById('widget-container').style.backgroundImage = `url(${url})`;
+                    // 保存背景图数据到 localStorage
+                    localStorage.setItem('app_bg', url); 
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+    </script>
+</body>
+</html>
